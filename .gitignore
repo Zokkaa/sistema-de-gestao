@@ -1,0 +1,22 @@
+# Dependências
+node_modules/
+
+# Ambiente e segredos — NUNCA versionar
+.env
+.env.local
+
+# Banco de dados local (começa vazio; cada instalação tem o seu)
+*.db
+*.sqlite
+*.sqlite3
+data/
+
+# Logs
+*.log
+logs/
+
+# Sistema operacional / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

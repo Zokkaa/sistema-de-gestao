@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistema de Gestão</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ CONFIGURAÇÃO INICIAL ============ -->
+  <section id="screen-setup" class="screen hidden">
+    <div class="auth-card">
+      <h1>⚙️ Sistema de Gestão</h1>
+      <p class="muted">Primeiro acesso — crie a conta do <strong>dono do sistema</strong> (Administrador principal). Guarde bem usuário e senha: não existe senha padrão e nenhum outro cadastro é permitido.</p>
+      <form id="form-setup">
+        <label>Usuário <input name="username" required autocomplete="username" placeholder="ex.: allan"></label>
+        <label>Senha (mín. 6 caracteres) <input type="password" name="password" required minlength="6" autocomplete="new-password"></label>
+        <label>Confirmar senha <input type="password" name="password2" required minlength="6" autocomplete="new-password"></label>
+        <button type="submit" class="btn primary">Criar conta do dono</button>
+      </form>
+      <p id="setup-error" class="error"></p>
+    </div>
+  </section>
+
+  <!-- ============ LOGIN ============ -->
+  <section id="screen-login" class="screen hidden">
+    <div class="auth-card">
+      <h1>🔐 Sistema de Gestão</h1>
+      <p class="muted">Entre com seu usuário e senha.</p>
+      <form id="form-login">
+        <label>Usuário <input name="username" required autocomplete="username"></label>
+        <label>Senha <input type="password" name="password" required autocomplete="current-password"></label>
+        <button type="submit" class="btn primary">Entrar</button>
+      </form>
+      <p id="login-error" class="error"></p>
+    </div>
+  </section>
+
+  <!-- ============ 2FA ============ -->
+  <section id="screen-2fa" class="screen hidden">
+    <div class="auth-card">
+      <h1>📱 Verificação em duas etapas</h1>
+      <p class="muted">Digite o código de 6 dígitos do aplicativo autenticador (Google/Microsoft Authenticator).</p>
+      <form id="form-2fa">
+        <label>Código <input name="code" required inputmode="numeric" maxlength="6" placeholder="000000"></label>
+        <button type="submit" class="btn primary">Verificar e entrar</button>
+      </form>
+      <p id="2fa-error" class="error"></p>
+    </div>
+  </section>
+
+  <!-- ============ CONFIGURAR 2FA ============ -->
+  <section id="screen-totp" class="screen hidden">
+    <div class="auth-card">
+      <h1>📱 Ativar verificação em duas etapas</h1>
+      <p class="muted">Administradores e TI precisam do 2FA. Escaneie o QR Code no aplicativo autenticador ou digite a chave, e confirme com o código.</p>
+      <div id="totp-qr"></div>
+      <p>Chave manual: <code id="totp-secret"></code></p>
+      <form id="form-totp">
+        <label>Código do aplicativo <input name="code" required inputmode="numeric" maxlength="6" placeholder="000000"></label>
+        <button type="submit" class="btn primary">Ativar 2FA</button>
+      </form>
+      <p id="totp-error" class="error"></p>
+    </div>
+  </section>
+
+  <!-- ============ APP ============ -->
+  <section id="screen-app" class="screen hidden">
+    <header>
+      <div><strong>📊 Sistema de Gestão</strong><span id="user-badge" class="muted"></span></div>
+      <nav id="main-nav"></nav>
+      <button id="btn-logout" class="btn small">Sair</button>
+    </header>
+    <main id="view"></main>
+  </section>
+</div>
+
+<!-- Modal genérico -->
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <h3 id="modal-title"></h3>
+    <div id="modal-body"></div>
+    <div class="modal-actions">
+      <button id="modal-cancel" class="btn">Cancelar</button>
+      <button id="modal-confirm" class="btn primary">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -21,7 +21,8 @@
   "name": "sistema-de-gestao",
   "scripts": {
     "dev": "node --watch server.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test tests/security.test.js tests/rate-limit.test.js tests/session-persistence.test.js"
   },
   "version": "1.0.0"
 }

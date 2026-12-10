@@ -38,6 +38,8 @@ O banco de dados é um arquivo SQLite local (`sistema.db`, criado na primeira ex
 | `PORT` | `3000` | Porta do servidor |
 | `SESSION_SECRET` | gerado a cada início | Segredo das sessões — **defina um valor fixo e secreto em produção** |
 | `DB_PATH` | `./sistema.db` | Caminho do arquivo do banco |
+| `LOCKOUT_BASE_SECONDS` | `60` | Base do bloqueio temporário do dono (60s → 5min → 15min → 60min) |
+| `LOGIN_RATE_BLOCK_SECONDS` | `60` | Base do bloqueio por IP após 10 falhas de login |
 
 Exemplo de `.env` (não versionar): crie um arquivo `.env` com `SESSION_SECRET=uma-senha-longa-e-secreta`.
 
@@ -46,7 +48,7 @@ Exemplo de `.env` (não versionar): crie um arquivo `.env` com `SESSION_SECRET=u
 1. Na primeira abertura, o sistema mostra a **tela de configuração inicial**.
 2. Crie a conta do **dono do sistema** (Administrador principal) com usuário e senha próprios.
 3. **Não existe senha padrão e não existe cadastro público** — só o dono (e o TI, depois) cria contas de funcionários.
-4. Ative a **verificação em duas etapas (2FA)** no primeiro login: escaneie o QR Code no Google Authenticator ou Microsoft Authenticator.
+4. **Ative a verificação em duas etapas (2FA) antes de entrar**: escaneie o QR Code no Google Authenticator ou Microsoft Authenticator e confirme o código. O acesso só é liberado depois disso — Administrador e TI **não entram sem 2FA ativo**.
 
 ## Modelo de segurança
 
@@ -58,11 +60,34 @@ Exemplo de `.env` (não versionar): crie um arquivo `.env` com `SESSION_SECRET=u
 | **Técnico** | Apenas as **próprias** ordens de serviço de campo. |
 
 - **Login com senha** — senhas guardadas com hash bcrypt.
-- **Verificação em duas etapas (TOTP)** — obrigatória para Administrador e TI no login, e exigida novamente para **ações sensíveis**: criar/excluir usuários e mudar perfil de acesso. O segredo do 2FA é configurado somente pelo dono.
-- **Bloqueio permanente** — após **5 senhas erradas**, a conta é bloqueada e **somente o dono** consegue desbloquear (confirmando com a própria senha + código 2FA). A conta do dono é isenta do bloqueio automático: ele é a única pessoa que pode desbloquear os outros — se a conta dele travasse, o sistema ficaria sem saída. A conta do dono continua protegida por senha e 2FA.
+- **Verificação em duas etapas (TOTP) obrigatória** — Administrador e TI **não entram sem 2FA ativo**: o servidor recusa a sessão completa e qualquer ação sensível enquanto o 2FA não estiver ativado. O 2FA também é exigido novamente para **ações sensíveis**: criar/excluir usuários, mudar perfil de acesso, desbloquear contas e alterar a lista de IPs. Não existe caminho para desativar o 2FA de Administrador/TI.
+- **Bloqueio de conta** — após **5 senhas erradas**, a conta é bloqueada permanentemente e **somente o dono** consegue desbloquear (confirmando com a própria senha + código 2FA). A conta do dono tem **bloqueio temporário escalonado** (1min → 5min → 15min → 60min) em vez de permanente — assim ela nunca fica travada sem saída, mas tentativas repetidas contra ela são inviáveis. Cada falha fica registrada na auditoria.
+- **Rate limiting por IP** — após 10 falhas de login a partir do mesmo IP, o IP é bloqueado temporariamente com bloqueio progressivo. (Em memória, por instância; para várias instâncias, use um armazenamento compartilhado como Redis.)
+- **Sessões persistentes e seguras** — sessões guardadas no SQLite (não no MemoryStore), cookie HttpOnly + SameSite=Lax + Secure automático em HTTPS, e o id de sessão é **regenerado após o login e após confirmar o 2FA**. Sessão expira após 8h, com logout.
+- **Dinheiro em centavos inteiros** — valores monetários são validados no servidor (sem negativos, sem zero onde não faz sentido, no máximo 2 casas decimais) e guardados em centavos; operações em lote (geração de mensalidades, baixa, troca de plano) usam transações SQL atômicas.
+- **Permissões por campo** — cada rota aceita só os campos que aquele perfil pode alterar. Técnico só muda **status e observações das próprias ordens**; Atendente não altera plano nem valor mensal; exclusão de cliente com chamados, lançamentos ou ordens vinculados é bloqueada (use Inativo/Suspenso).
+- **Proteção CSRF** — toda mutação da API exige o token CSRF (double-submit cookie) mais validação de Origin/Referer.
 - **Sem auto-registro** — ninguém de fora consegue criar conta sozinha.
-- **Sessões** — sessão no servidor, expira após 8h, com logout.
 - **Auditoria** — logins (inclusive tentativas falhas), criações, alterações, baixas e desbloqueios ficam registrados com data, usuário e IP de origem.
+
+### Correções de segurança — Fase 1 (2026-12-10)
+
+Revisão externa encontrou 6 problemas (nota 5,5/10) e todos foram corrigidos aqui:
+
+1. **2FA contornável** — ações sensíveis eram permitidas sem 2FA ativo; agora é obrigatório no servidor.
+2. **Sessões em MemoryStore** — agora persistentes em SQLite, com cookie seguro e regeneração.
+3. **Sem rate limiting / dono isento de bloqueio** — agora há limite por IP e bloqueio temporário escalonado do dono.
+4. **Valores financeiros sem validação** — agora validação server-side, centavos inteiros e transações atômicas.
+5. **Permissões por campo incompletas** — agora whitelist explícita por rota/perfil.
+6. **Sem proteção CSRF** — agora double-submit cookie + validação de origem.
+
+### Testes
+
+```bash
+npm test
+```
+
+Os testes (Node `node:test`, sem dependências novas) sobem o servidor real com banco temporário e cobrem: 2FA obrigatório, ações sensíveis, bloqueio e desbloqueio, bloqueio temporário do dono, rate limiting por IP, validação financeira e centavos, permissões do técnico, CSRF, regeneração de sessão, persistência de sessão após reinício e preservação de histórico na exclusão de cliente.
 
 ## Restrição por IP — leia com atenção
 

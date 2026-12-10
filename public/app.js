@@ -6,10 +6,32 @@ const state = { user: null, view: 'dashboard' };
 const BRL = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+let csrfToken = null;
+async function getCsrfToken() {
+  if (csrfToken) return csrfToken;
+  const res = await fetch('/api/csrf-token');
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Erro na requisição.');
+  csrfToken = data.csrfToken || null;
+  return csrfToken;
+}
+
+async function api(path, opts = {}) {
+  const method = (opts.method || 'GET').toUpperCase();
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (method !== 'GET') {
+    const token = await getCsrfToken();
+    if (token) headers['X-CSRF-Token'] = token;
+  }
+  const res = await fetch(path, { headers, ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    // Token CSRF rotacionado (ex.: após login): busca um novo e tenta de novo.
+    if (res.status === 403 && /CSRF/i.test(data.error || '') && !opts._csrfRetried) {
+      csrfToken = null;
+      return api(path, { ...opts, _csrfRetried: true });
+    }
+    throw new Error(data.error || 'Erro na requisição.');
+  }
   return data;
 }
 
@@ -35,7 +57,12 @@ $('#form-setup').addEventListener('submit', async (e) => {
   try {
     const r = await api('/api/setup', { method: 'POST', body: JSON.stringify({ username: f.get('username'), password: f.get('password') }) });
     state.user = r.user;
-    alert('Conta do dono criada! Ative a verificação em duas etapas na tela de segurança.');
+    if (r.requireTotpSetup) {
+      alert('Conta do dono criada! Agora ative a verificação em duas etapas para liberar o acesso.');
+      await loadTotpSetup();
+      show('#screen-totp');
+      return;
+    }
     enterApp();
   } catch (err) { $('#setup-error').textContent = err.message; }
 });
@@ -46,8 +73,8 @@ $('#form-login').addEventListener('submit', async (e) => {
   try {
     const r = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: f.get('username'), password: f.get('password') }) });
     if (r.require2fa) { show('#screen-2fa'); return; }
-    state.user = r.user;
     if (r.requireTotpSetup) { await loadTotpSetup(); show('#screen-totp'); return; }
+    state.user = r.user;
     enterApp();
   } catch (err) { $('#login-error').textContent = err.message; }
 });
@@ -80,7 +107,7 @@ $('#form-totp').addEventListener('submit', async (e) => {
 
 $('#btn-logout').addEventListener('click', async () => {
   await api('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => {});
-  state.user = null; location.reload();
+  state.user = null; csrfToken = null; location.reload();
 });
 
 // ------------------------- Navegação -------------------------

@@ -144,7 +144,7 @@ function closeModal() { $('#modal').classList.add('hidden'); modalConfirm = null
 $('#modal-cancel').addEventListener('click', closeModal);
 $('#modal-confirm').addEventListener('click', async () => { if (modalConfirm) await modalConfirm(); });
 const field = (label, name, value = '', type = 'text', extra = '') => `<label>${label} <input type="${type}" name="${name}" value="${esc(value)}" ${extra}></label>`;
-const selectField = (label, name, options, value = '') => `<label>${label} <select name="${name}">${options.map((o) => `<option ${o === value ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
+const selectField = (label, name, options, value = '') => `<label>${esc(label)} <select name="${esc(name)}">${options.map((o) => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
 const formData = (sel) => Object.fromEntries(new FormData($(sel)).entries());
 const totpField = () => (state.user?.totp_enabled ? field('Código 2FA (obrigatório para esta ação)', 'totpCode', '', 'text', 'inputmode="numeric"') : '');
 

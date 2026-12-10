@@ -22,7 +22,7 @@
   "scripts": {
     "dev": "node --watch server.js",
     "start": "node server.js",
-    "test": "node --test tests/security.test.js tests/rate-limit.test.js tests/session-persistence.test.js"
+    "test": "node --test tests/security.test.js tests/rate-limit.test.js tests/session-persistence.test.js tests/xss.test.js"
   },
   "version": "1.0.0"
 }

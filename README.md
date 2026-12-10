@@ -81,6 +81,8 @@ Revisão externa encontrou 6 problemas (nota 5,5/10) e todos foram corrigidos aq
 5. **Permissões por campo incompletas** — agora whitelist explícita por rota/perfil.
 6. **Sem proteção CSRF** — agora double-submit cookie + validação de origem.
 
+**Correção extra (pós-revisão):** a revisão encontrou um possível XSS — nomes de clientes eram inseridos sem escape nas `<option>` dos formulários de chamado e ordem de campo. Corrigido: `selectField` agora escapa rótulo, nome e texto das opções, e o servidor envia headers `X-Content-Type-Options`, `X-Frame-Options` e `Referrer-Policy`. Teste de regressão em `tests/xss.test.js` (14 testes no total).
+
 ### Testes
 
 ```bash

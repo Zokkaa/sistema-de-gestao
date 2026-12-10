@@ -38,6 +38,7 @@ O banco de dados é um arquivo SQLite local (`sistema.db`, criado na primeira ex
 | `PORT` | `3000` | Porta do servidor |
 | `SESSION_SECRET` | gerado a cada início | Segredo das sessões — **defina um valor fixo e secreto em produção** |
 | `DB_PATH` | `./sistema.db` | Caminho do arquivo do banco |
+| `TRUST_PROXY` | `false` | Proxies confiáveis para `req.ip`/`req.secure` (ver Produção) |
 | `LOCKOUT_BASE_SECONDS` | `60` | Base do bloqueio temporário do dono (60s → 5min → 15min → 60min) |
 | `LOGIN_RATE_BLOCK_SECONDS` | `60` | Base do bloqueio por IP após 10 falhas de login |
 
@@ -105,6 +106,32 @@ Para aplicar a restrição de verdade ao hospedar por conta própria, faça no n
 - **VPN da empresa** — só dispositivos conectados à VPN alcançam o sistema (efeito equivalente ao bloqueio por IP).
 
 A lista cadastrada no sistema serve como a fonte oficial dos IPs autorizados para configurar qualquer uma dessas camadas.
+
+## Produção: proxy confiável e múltiplas instâncias
+
+Leia antes de colocar o sistema no ar com dados reais.
+
+### Proxy confiável (`TRUST_PROXY`)
+
+O IP registrado na auditoria e usado no rate limiting vem de `req.ip`, calculado pelo Express a partir da cadeia de proxies **confiáveis**. O servidor **nunca** lê `X-Forwarded-For` diretamente — qualquer cliente pode forjar esse cabeçalho.
+
+- **Padrão (`TRUST_PROXY` não definido ou `false`)**: nenhum proxy é confiável. O IP registrado é sempre o endereço do socket (quem conectou direto no Node). Use assim quando o Node é exposto diretamente.
+- **Atrás de 1 proxy reverso (ex.: Nginx no mesmo servidor)**: `TRUST_PROXY=1` ou `TRUST_PROXY=loopback`.
+- **Atrás de Cloudflare ou outro CDN**: `TRUST_PROXY` com os IPs/CIDRs do provedor (nunca `*`).
+- **Nunca** use `TRUST_PROXY=true` ou `*` em produção: qualquer um poderia forjar o IP de origem e burlar o rate limiting e a auditoria.
+- Sem proxy confiável configurado atrás de um proxy HTTPS, os cookies `Secure` não são marcados (o servidor não sabe que a conexão é HTTPS). Configure `TRUST_PROXY` corretamente nesse caso.
+
+### Rate limiting em produção
+
+O rate limiting de login/2FA é **em memória, por instância** (o `Map` `ipLoginState` em `server.js`): cada processo tem seu próprio contador. Isso é suficiente para **uma única instância**, que é o cenário recomendado para começar.
+
+Para **várias instâncias** atrás de um balanceador, troque o `Map` por um armazenamento compartilhado (ex.: Redis com TTL): o contador de falhas por IP e o `blockedUntil` precisam ser visíveis por todas as instâncias, senão um atacante pode distribuir as tentativas entre elas. O bloqueio de conta (tabela `users`) já é persistente no banco e funciona em qualquer número de instâncias.
+
+### Sessões e segredo em produção
+
+- As sessões ficam na tabela `sessions` do SQLite — funciona com uma instância; para várias instâncias, prefira PostgreSQL + sessões em Redis (ou outro store compartilhado).
+- `SESSION_SECRET` precisa ser **fixo e igual em todas as instâncias**; com o valor gerado a cada início, todos os usuários são deslogados a cada reinício.
+- Rode o Node atrás de HTTPS (proxy reverso com TLS) para que os cookies `Secure` sejam marcados.
 
 ## Estrutura do projeto
 

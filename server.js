@@ -55,7 +55,22 @@ if (!process.env.SESSION_SECRET) {
 }
 
 const app = express();
-app.set('trust proxy', 1); // necessário para req.ip / req.secure atrás de proxy
+// Proxy confiável: por padrão NÃO confia em proxy nenhum, então o IP
+// registrado (auditoria, rate limiting) é sempre o endereço do socket —
+// um cliente não pode forjá-lo com X-Forwarded-For. Atrás de um proxy
+// reverso que você controla (ex.: Nginx), defina TRUST_PROXY com o nº de
+// saltos ('1'), o IP do proxy ou 'loopback' (proxy local). Nunca use '*'
+// ou 'true' em produção: qualquer um poderia forjar o IP de origem.
+function parseTrustProxy(v) {
+  if (v === undefined || v === '') return false;
+  const s = String(v).trim().toLowerCase();
+  if (s === 'false' || s === '0' || s === 'no') return false;
+  if (s === 'true') return true;
+  if (/^\d+$/.test(s)) return Number(s);
+  return v; // 'loopback', IP, CIDR ou lista separada por vírgula
+}
+const TRUST_PROXY = parseTrustProxy(process.env.TRUST_PROXY);
+app.set('trust proxy', TRUST_PROXY); // necessário para req.ip / req.secure atrás de proxy
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   // Defesa em profundidade contra XSS/clickjacking (o escape de conteúdo
@@ -275,7 +290,11 @@ function publicUser(u) {
   return rest;
 }
 function audit(req, action, details) {
-  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || req.socket?.remoteAddress || '';
+  // NUNCA leia X-Forwarded-For diretamente: qualquer cliente pode forjá-lo.
+  // req.ip já é calculado pelo Express a partir da cadeia de proxies
+  // confiáveis (ver TRUST_PROXY); sem proxy confiável, é o endereço do
+  // socket — o único valor em que se pode confiar.
+  const ip = req.ip || req.socket?.remoteAddress || '';
   db.prepare('INSERT INTO audit_log (user_id, username, action, details, ip) VALUES (?, ?, ?, ?, ?)')
     .run(req.session?.userId || null, req.session?.username || 'sistema', action, details || '', ip);
 }
